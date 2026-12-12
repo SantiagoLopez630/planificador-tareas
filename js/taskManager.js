@@ -4,7 +4,7 @@ class TaskManager {
     this.currentId = currentId;
   }
 
-  addTask(name, description, dueDate, status = 'PORHACER') {
+  addTask(name, description, dueDate, status = 'PORHACER', category = 'Desarrollo', priority = 'Media') {
     this.currentId++;
 
     this.tasks.push({
@@ -12,9 +12,13 @@ class TaskManager {
       name: name,
       description: description,
       dueDate: dueDate,
-      status: status || 'PORHACER'
+      status: status || 'PORHACER',
+      estado: 'Pendiente',
+      categoria: category,
+      prioridad: priority
     });
   }
+
 
   deleteTask(taskId) {
     const idNumerico = Number(taskId);
@@ -29,21 +33,32 @@ class TaskManager {
     this.tasks = newTasks;
   }
 
-  alternarEstadoTarea(idTarea) {
-    const tareaEncontrada = this.tasks.find(tarea => Number(tarea.id) === Number(idTarea));
+
+  completarTarea(taskId) {
+    const tareaEncontrada = this.tasks.find(tarea => Number(tarea.id) === Number(taskId));
     if (tareaEncontrada) {
-      tareaEncontrada.estado = tareaEncontrada.estado === 'Completada' ? 'Pendiente' : 'Completada';
+      tareaEncontrada.estado = 'Completada';
+      tareaEncontrada.status = 'COMPLETADA';
       this.save();
     }
   }
+
+
+  alternarEstadoTarea(taskId) {
+    const tareaEncontrada = this.tasks.find(tarea => Number(tarea.id) === Number(taskId));
+    if (tareaEncontrada) {
+      const vaACompletar = tareaEncontrada.estado !== 'Completada';
+      tareaEncontrada.estado = vaACompletar ? 'Completada' : 'Pendiente';
+      tareaEncontrada.status = vaACompletar ? 'COMPLETADA' : 'PORHACER';
+      this.save();
+    }
+  }
+
 
   save() {
     localStorage.setItem('lista_tareas', JSON.stringify(this.tasks));
   }
 
-  guardarEnLocalStorage() {
-    this.save();
-  }
 
   cargarDesdeLocalStorage() {
     const tareasAlmacenadas = localStorage.getItem('lista_tareas');
@@ -54,18 +69,20 @@ class TaskManager {
     } else {
       this.addTask(
         "Implementar Wireframe en Figma",
-        "Crear la maqueta con la distribución del dashboard y la paleta de colores pastel",
+        "Crear la maqueta con la distribución del dashboard y la paleta de colores pastel.",
         "2026-11-05",
-        "PORHACER"
+        "PORHACER",
+        "Desarrollo",
+        "Crítica"
       );
-
       this.addTask(
         "Estudiar Fundamentos de Spring Boot",
-        "Revisar la configuración de controladores, servicios y conexión a bases de datos SQL",
+        "Revisar la configuración de controladores, servicios y conexión a bases de datos SQL.",
         "2026-11-08",
-        "PORHACER"
+        "PORHACER",
+        "Estudio",
+        "Alta"
       );
-
       this.save();
     }
   }
