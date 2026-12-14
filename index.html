@@ -25,7 +25,6 @@
         <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modal-configuracion" title="Configuración general">
           ⚙ Opciones
         </button>
-        <span class="badge bg-dark">Sprint 2</span>
       </div>
     </div>
   </header>
@@ -50,7 +49,7 @@
         </div>
 
         <div id="pantalla-pomodoro" class="display-4 fw-bold my-2">25:00</div>
-        <p id="estado-pomodoro" class="text-muted small mb-3">Tiempo de concentración · Ciclo 1</p>
+        <p id="estado-pomodoro" class="text-muted small mb-3">Tiempo de concentración | Ciclo 1</p>
 
         <div class="d-flex justify-content-center align-items-center gap-2">
           <button type="button" id="btn-pomodoro-saltar" class="btn btn-outline-dark btn-icono-control d-none" title="Saltar al descanso / siguiente bloque" aria-label="Saltar al descanso">
@@ -188,7 +187,7 @@
 
                 <div id="bloque-meta-diaria" class="mt-3 pt-3 border-top">
                   <div class="d-flex justify-content-between small text-muted">
-                    <span>🎯 META DE HOY · ENFOQUE</span>
+                    <span>🎯 META DE HOY</span>
                     <strong id="meta-enfoque-texto" class="text-dark">0 / 120 min</strong>
                   </div>
                   <div class="progress mt-1" style="height: 8px;" role="progressbar" aria-label="Progreso de la meta de enfoque de hoy">
@@ -302,7 +301,7 @@
           <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-2">
               <div class="d-flex align-items-center gap-2">
-                <h5 class="card-title m-0">Reproductor Lofi</h5>
+                <h5 class="card-title m-0">Reproductor</h5>
                 <div id="ecualizador-lofi" class="ecualizador-lofi" aria-hidden="true">
                   <span></span><span></span><span></span><span></span>
                 </div>
@@ -314,7 +313,7 @@
               <input type="file" id="input-subir-musica" class="d-none" accept="audio/*">
             </div>
 
-            <p id="nombre-pista-lofi" class="text-muted small text-center mb-2 text-truncate">Pista 1 - Lofi Rain & Study</p>
+            <p id="nombre-pista-lofi" class="text-muted small text-center mb-2 text-truncate">Pista 1 - Memories</p>
             <audio id="reproductor-audio" preload="metadata"></audio>
 
             <div class="mb-3">
@@ -340,7 +339,7 @@
             <div class="border-top pt-2">
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <small class="text-muted fw-semibold">Lista de reproducción</small>
-                <small class="text-muted" id="contador-pistas-lofi">3 pista(s)</small>
+                <small class="text-muted" id="contador-pistas-lofi">4 pista(s)</small>
               </div>
               <ul id="lista-reproduccion-lofi" class="list-group list-group-flush small lista-lofi-scroll"></ul>
             </div>

@@ -1082,9 +1082,10 @@ document.getElementById('btn-guardar-configuracion').addEventListener('click', (
 const CLAVE_PISTAS_LOFI_USUARIO = 'pistas_lofi_usuario';
 
 const pistasBaseProyecto = [
-  { id: 'base-1', titulo: 'Pista 1 - Lofi Rain & Study', url: 'audio/lofi-1.mp3', origen: 'local' },
-  { id: 'base-2', titulo: 'Pista 2 - Midnight Coding', url: 'audio/lofi-2.mp3', origen: 'local' },
-  { id: 'base-3', titulo: 'Pista 3 - Coffee & Beats', url: 'audio/lofi-3.mp3', origen: 'local' }
+  { id: 'base-1', titulo: 'Pista 1 - Memories', url: 'audio/Memories.mp3', origen: 'local' },
+  { id: 'base-2', titulo: 'Pista 2 - For River', url: 'audio/For River-2.mp3', origen: 'local' },
+  { id: 'base-3', titulo: 'Pista 3 - Song on the Beach', url: 'audio/Song on the Beach; Photograph.mp3', origen: 'local' },
+  { id: 'base-4', titulo: 'Pista 4 - Time is Tearing Us Apart', url: 'audio/Time is Tearing Us Apart.mp3', origen: 'local' }
 ];
 
 let pistasSubidasUsuario = JSON.parse(localStorage.getItem(CLAVE_PISTAS_LOFI_USUARIO) || '[]');
