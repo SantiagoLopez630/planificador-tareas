@@ -15,9 +15,14 @@ const configuracionPorDefecto = {
   volumenAlarma: 60,
   repetirAlarma: 1,
   recordatorioMin: 0,
-  temaColor: 'pastel',
+  colorAcento: '#68b0ab',
+  colorSuave: '#eef4f4',
   modoOscuroCorriendo: false,
-  inicioSemana: 'Lunes'
+  inicioSemana: 'Lunes',
+  metaEnfoqueMin: 120,
+  metaTareasDia: 3,
+  resumenDiario: false,
+  horaResumen: '18:00'
 };
 
 let configuracion = {
@@ -30,15 +35,12 @@ function guardarConfiguracion() {
 }
 
 function aplicarTemaVisual() {
-  document.body.classList.remove('tema-terracota', 'tema-azul');
-  if (configuracion.temaColor === 'terracota') {
-    document.body.classList.add('tema-terracota');
-  } else if (configuracion.temaColor === 'azul') {
-    document.body.classList.add('tema-azul');
-  }
+  document.documentElement.style.setProperty('--color-acento', configuracion.colorAcento || '#68b0ab');
+  document.documentElement.style.setProperty('--color-acento-hover', configuracion.colorAcento || '#539691');
+  document.documentElement.style.setProperty('--color-tarjeta-suave', configuracion.colorSuave || '#eef4f4');
 
-  document.querySelectorAll('.color-swatch').forEach(btn => {
-    btn.classList.toggle('activo', btn.dataset.tema === configuracion.temaColor);
+  document.querySelectorAll('.color-swatch-8').forEach(btn => {
+    btn.classList.toggle('activo', btn.dataset.color === configuracion.colorAcento);
   });
 
   const badgeSemana = document.getElementById('badge-inicio-semana');
@@ -114,11 +116,15 @@ function cargarEstadisticas() {
         segundosLofi: 0,
         pistasLofiCompletadas: 0,
         ultimaPistaLofi: 'Ninguna aún',
-        tareasEliminadas: 0
+        tareasEliminadas: 0,
+        enfoquePorDia: {}
       };
 
   if (!Array.isArray(stats.diasAccedidos)) {
     stats.diasAccedidos = [hoy];
+  }
+  if (!stats.enfoquePorDia || typeof stats.enfoquePorDia !== 'object') {
+    stats.enfoquePorDia = {};
   }
 
   if (stats.ultimoDiaAcceso !== hoy) {
@@ -140,6 +146,8 @@ function cargarEstadisticas() {
 let estadisticas = cargarEstadisticas();
 
 function guardarEstadisticas(datos = estadisticas) {
+  const dias = Object.keys(datos.enfoquePorDia || {}).sort();
+  dias.slice(0, Math.max(0, dias.length - 30)).forEach(d => delete datos.enfoquePorDia[d]);
   localStorage.setItem(CLAVE_ESTADISTICAS, JSON.stringify(datos));
 }
 
@@ -149,15 +157,42 @@ function formatearHorasMinutos(totalSegundos) {
   return `${String(horas).padStart(2, '0')}:${String(minutos).padStart(2, '0')}`;
 }
 
+let estadisticasRemotas = null;
+let enfoquePendiente = 0;
+let enviandoEnfoque = false;
+let metasInicializadas = false;
+
+function datosEstadisticasActivas() {
+  if (Sesion.estaAutenticado() && estadisticasRemotas) {
+    return {
+      segundosEnfoque: estadisticasRemotas.segundosEnfoqueTotal,
+      dias: estadisticasRemotas.diasAccedidos,
+      racha: estadisticasRemotas.rachaDias,
+      eliminadas: estadisticasRemotas.tareasEliminadas,
+      enfoqueHoy: estadisticasRemotas.segundosEnfoqueHoy,
+      origen: 'cuenta'
+    };
+  }
+  return {
+    segundosEnfoque: estadisticas.segundosEnfoque,
+    dias: estadisticas.diasAccedidos.length,
+    racha: estadisticas.rachaDias,
+    eliminadas: estadisticas.tareasEliminadas || 0,
+    enfoqueHoy: (estadisticas.enfoquePorDia || {})[obtenerFechaHoyISO()] || 0,
+    origen: 'local'
+  };
+}
+
 function actualizarVistaEstadisticas() {
-  const totalMinutosEnfoque = Math.floor(estadisticas.segundosEnfoque / 60);
-  const horasDecimales = (estadisticas.segundosEnfoque / 3600).toFixed(1);
+  const datos = datosEstadisticasActivas();
+  const totalMinutosEnfoque = Math.floor(datos.segundosEnfoque / 60);
+  const horasDecimales = (datos.segundosEnfoque / 3600).toFixed(1);
 
   document.getElementById('stat-horas-enfoque').textContent = `${horasDecimales}h`;
   document.getElementById('stat-minutos-enfoque').textContent = `${totalMinutosEnfoque} min acumulados`;
-  document.getElementById('stat-dias-acceso').textContent = estadisticas.diasAccedidos.length;
-  document.getElementById('stat-racha-dias').textContent = estadisticas.rachaDias;
-  document.getElementById('stat-tiempo-hhmm').textContent = formatearHorasMinutos(estadisticas.segundosEnfoque);
+  document.getElementById('stat-dias-acceso').textContent = datos.dias;
+  document.getElementById('stat-racha-dias').textContent = datos.racha;
+  document.getElementById('stat-tiempo-hhmm').textContent = formatearHorasMinutos(datos.segundosEnfoque);
 
   document.getElementById('stat-lofi-tiempo').textContent = formatearHorasMinutos(estadisticas.segundosLofi);
   document.getElementById('stat-lofi-pistas').textContent = estadisticas.pistasLofiCompletadas;
@@ -169,49 +204,80 @@ function actualizarVistaEstadisticas() {
 
   document.getElementById('stat-tareas-completadas').textContent = completadas;
   document.getElementById('stat-tareas-pendientes').textContent = pendientes;
-  document.getElementById('stat-tareas-eliminadas').textContent = estadisticas.tareasEliminadas || 0;
+  document.getElementById('stat-tareas-eliminadas').textContent = datos.eliminadas;
+
+  document.getElementById('origen-estadisticas').textContent = datos.origen === 'cuenta'
+    ? '☁ Estadísticas guardadas en tu cuenta.'
+    : 'Estadísticas guardadas solo en este navegador. Inicia sesión para guardarlas en tu cuenta y entrar al ranking.';
+
+  actualizarMetasDiarias();
 }
 
 const tabSummary = document.getElementById('tab-stats-summary');
 const tabLofi = document.getElementById('tab-stats-lofi');
 const tabTareas = document.getElementById('tab-stats-tareas');
 
+const tabRanking = document.getElementById('tab-stats-ranking');
+
 const vistaSummary = document.getElementById('vista-stats-summary');
 const vistaLofi = document.getElementById('vista-stats-lofi');
 const vistaTareas = document.getElementById('vista-stats-tareas');
+const vistaRanking = document.getElementById('vista-stats-ranking');
 
 function cambiarPestanaEstadisticas(pestanaActiva) {
   tabSummary.classList.toggle('activa', pestanaActiva === 'summary');
   tabLofi.classList.toggle('activa', pestanaActiva === 'lofi');
   tabTareas.classList.toggle('activa', pestanaActiva === 'tareas');
+  tabRanking.classList.toggle('activa', pestanaActiva === 'ranking');
 
   vistaSummary.classList.toggle('d-none', pestanaActiva !== 'summary');
   vistaLofi.classList.toggle('d-none', pestanaActiva !== 'lofi');
   vistaTareas.classList.toggle('d-none', pestanaActiva !== 'tareas');
+  vistaRanking.classList.toggle('d-none', pestanaActiva !== 'ranking');
 
   actualizarVistaEstadisticas();
+  if (pestanaActiva === 'ranking') Ranking.cargar();
 }
 
 tabSummary.addEventListener('click', () => cambiarPestanaEstadisticas('summary'));
 tabLofi.addEventListener('click', () => cambiarPestanaEstadisticas('lofi'));
 tabTareas.addEventListener('click', () => cambiarPestanaEstadisticas('tareas'));
+tabRanking.addEventListener('click', () => cambiarPestanaEstadisticas('ranking'));
+
+function esFechaValidaRazonable(fechaStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaStr)) return false;
+  const [anioStr, mesStr, diaStr] = fechaStr.split('-');
+  const anio = Number(anioStr);
+  const mes = Number(mesStr);
+  const dia = Number(diaStr);
+
+  if (anio < 2020 || anio > 2099) return false;
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return false;
+
+  const fechaObj = new Date(anio, mes - 1, dia);
+  return (
+    fechaObj.getFullYear() === anio &&
+    fechaObj.getMonth() === mes - 1 &&
+    fechaObj.getDate() === dia
+  );
+}
 
 function validFormFieldInput(datos) {
-  if (!datos.nombre || datos.nombre.trim() === "") {
+  if (!datos.nombre || datos.nombre.trim().length < 2) {
     Swal.fire({
       icon: 'warning',
-      title: 'Campo incompleto',
-      text: 'El nombre de la tarea no puede estar vacío.',
+      title: 'Nombre inválido',
+      text: 'Ingresa un nombre de tarea de al menos 2 caracteres.',
       confirmButtonColor: '#68B0AB'
     });
     return false;
   }
 
-  if (!datos.descripcion || datos.descripcion.trim() === "") {
+  if (!datos.descripcion || datos.descripcion.trim().length < 3) {
     Swal.fire({
       icon: 'warning',
-      title: 'Campo incompleto',
-      text: 'La descripción de la tarea no puede estar vacía.',
+      title: 'Descripción incompleta',
+      text: 'Ingresa una descripción válida para la tarea.',
       confirmButtonColor: '#68B0AB'
     });
     return false;
@@ -237,17 +303,28 @@ function validFormFieldInput(datos) {
     return false;
   }
 
-  if (!datos.fecha) {
+  if (!datos.fecha || !esFechaValidaRazonable(datos.fecha)) {
     Swal.fire({
       icon: 'warning',
-      title: 'Fecha requerida',
-      text: 'Debe ingresar una fecha límite válida.',
+      title: 'Fecha límite inválida',
+      text: 'Ingresa una fecha válida con año entre 2020 y 2099 (evita años de más de 4 dígitos).',
       confirmButtonColor: '#68B0AB'
     });
     return false;
   }
 
   return true;
+}
+
+let tareaEnJuegoId = null;
+
+function escaparHtml(valor) {
+  return String(valor ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function avisarError(e, titulo) {
+  const detalle = (e && e.errores && Object.values(e.errores).join(' ')) || (e && e.message) || '';
+  Swal.fire({ icon: 'error', title: titulo, text: detalle });
 }
 
 function createTaskHtml(tarea) {
@@ -281,22 +358,23 @@ function createTaskHtml(tarea) {
   const claseBotonEstado = estaCompletada ? 'btn-outline-secondary' : 'btn-outline-success';
 
   return `
-    <div class="card mb-2 ${claseBorde} shadow-sm tarea-item tarjeta-arrastrable"
-         draggable="true"
+    <div class="card mb-2 ${claseBorde} shadow-sm tarea-item tarjeta-arrastrable${String(tarea.id) === String(tareaEnJuegoId) ? ' tarjeta-en-juego' : ''}"
          data-task-id="${tarea.id}">
       <div class="card-body p-3" data-task-id="${tarea.id}">
         <div class="d-flex justify-content-between align-items-start mb-1">
-          <h6 class="card-title m-0 fw-bold" style="${estiloTextoNombre}">🏀 ${nombreTarea}</h6>
+          <h6 class="card-title m-0 fw-bold" style="${estiloTextoNombre}"><span class="asa-arrastre" title="Arrastra la tarea a la cancha">⠿</span>🏀 ${escaparHtml(nombreTarea)}</h6>
           <div>
-            <span class="badge ${claseBadgeCategoria}">${categoriaTarea}</span>
-            <span class="badge ${claseBadgePrioridad}">${prioridadTarea}</span>
+            <span class="badge ${claseBadgeCategoria}">${escaparHtml(categoriaTarea)}</span>
+            <span class="badge ${claseBadgePrioridad}">${escaparHtml(prioridadTarea)}</span>
           </div>
         </div>
-        <p class="card-text text-muted small mb-2">${descripcionTarea}</p>
+        <p class="card-text text-muted small mb-2">${escaparHtml(descripcionTarea)}</p>
         <div class="d-flex justify-content-between align-items-center" data-task-id="${tarea.id}">
-          <small class="fw-bold text-muted">Vence: ${fechaTarea}</small>
+          <small class="fw-bold text-muted">Vence: ${escaparHtml(fechaTarea)}</small>
           <div class="d-flex gap-1 align-items-center" data-task-id="${tarea.id}">
+            ${estaCompletada ? '' : `<button type="button" class="btn btn-outline-primary btn-sm boton-lanzar" data-task-id="${tarea.id}" title="Enviar esta tarea a la cancha (alternativa a arrastrar)">🏀 Lanzar</button>`}
             <button type="button" class="btn ${claseBotonEstado} btn-sm boton-estado" data-task-id="${tarea.id}">${textoBotonEstado}</button>
+            ${estaCompletada ? '' : `<button type="button" class="btn btn-outline-secondary btn-sm boton-editar" data-task-id="${tarea.id}" title="Editar esta tarea">✏️ Editar</button>`}
             <button type="button" class="delete-button btn btn-danger btn-sm" data-task-id="${tarea.id}">Eliminar</button>
           </div>
         </div>
@@ -347,70 +425,245 @@ function renderizarTareas() {
 
     contenedorCompletadas.innerHTML += `
       <div class="tarjeta-completada-item" data-task-id="${tarea.id}">
-        <div class="badge-categoria-mini">${categoriaTarea}</div>
+        <div class="badge-categoria-mini">${escaparHtml(categoriaTarea)}</div>
         <div class="flex-grow-1 min-w-0">
-          <div class="d-flex justify-content-between align-items-center">
-            <span class="fw-semibold text-dark text-truncate">${nombreTarea}</span>
-            <span class="small fw-semibold text-success ms-2">Completada</span>
+          <div class="d-flex align-items-center justify-content-between gap-1">
+            <span class="fw-semibold text-dark text-truncate">${escaparHtml(nombreTarea)}</span>
+            <span class="small fw-semibold text-success flex-shrink-0">Completada</span>
           </div>
-          <div class="small text-muted">${fechaTarea}</div>
+          <div class="small text-muted">${escaparHtml(fechaTarea)}</div>
           <div class="barra-completada-verde"></div>
         </div>
-        <div class="d-flex align-items-center gap-1">
-          <button type="button" class="btn btn-sm btn-light border boton-estado" data-task-id="${tarea.id}" title="Devolver a pendientes">↩</button>
-          <button type="button" class="btn btn-sm btn-outline-danger delete-button" data-task-id="${tarea.id}" title="Eliminar">✕</button>
+        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+          <button type="button" class="btn btn-sm btn-light border boton-estado px-2 py-0" data-task-id="${tarea.id}" title="Devolver a pendientes">↩</button>
+          <button type="button" class="btn btn-sm btn-outline-danger delete-button px-2 py-0" data-task-id="${tarea.id}" title="Eliminar">✕</button>
           <span class="check-completado" title="Tarea completada">✓</span>
         </div>
       </div>
     `;
   });
 
-  activarEventosArrastre();
+  marcarTarjetaEnJuego();
   actualizarVistaEstadisticas();
 }
 
-function activarEventosArrastre() {
-  const tarjetas = document.querySelectorAll('.tarjeta-arrastrable');
-  tarjetas.forEach(tarjeta => {
-    tarjeta.addEventListener('dragstart', (e) => {
-      tarjeta.classList.add('tarjeta-arrastrando');
-      e.dataTransfer.setData('text/plain', tarjeta.dataset.taskId);
-    });
+const zonaCanasta = document.getElementById('zona-canasta');
+const canvasBaloncesto = document.getElementById('canvas-baloncesto');
+const btnDevolverBalon = document.getElementById('btn-devolver-balon');
+const contenedorListaTareas = document.getElementById('contenedor-lista-tareas');
 
-    tarjeta.addEventListener('dragend', () => {
-      tarjeta.classList.remove('tarjeta-arrastrando');
-    });
+function marcarTarjetaEnJuego() {
+  document.querySelectorAll('#contenedor-lista-tareas .tarjeta-arrastrable').forEach(tarjeta => {
+    const enJuego = tareaEnJuegoId !== null && String(tarjeta.dataset.taskId) === String(tareaEnJuegoId);
+    tarjeta.classList.toggle('tarjeta-en-juego', enJuego);
   });
 }
 
-const zonaCanasta = document.getElementById('zona-canasta');
+let contextoAudioJuego = null;
 
-zonaCanasta.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  zonaCanasta.classList.add('sobre-aro');
-});
+function reproducirSonidoJuego(tipo, intensidad = 1) {
+  if (configuracion.sonidoAlarma === 'silencio') return;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
 
-zonaCanasta.addEventListener('dragleave', () => {
-  zonaCanasta.classList.remove('sobre-aro');
-});
+  contextoAudioJuego = contextoAudioJuego || new AudioCtx();
+  const ctx = contextoAudioJuego;
+  if (ctx.state === 'suspended') ctx.resume();
 
-zonaCanasta.addEventListener('drop', (e) => {
-  e.preventDefault();
-  zonaCanasta.classList.remove('sobre-aro');
+  const volumen = Math.max(0.05, (configuracion.volumenAlarma || 60) / 100) * 0.3 * Math.max(0.25, intensidad);
 
-  const taskId = e.dataTransfer.getData('text/plain');
-  if (taskId) {
+  const tono = (onda, f0, f1, duracion, vol, retraso = 0) => {
+    const inicio = ctx.currentTime + retraso;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = onda;
+    osc.frequency.setValueAtTime(f0, inicio);
+    osc.frequency.exponentialRampToValueAtTime(f1, inicio + duracion);
+    gain.gain.setValueAtTime(vol, inicio);
+    gain.gain.exponentialRampToValueAtTime(0.001, inicio + duracion);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(inicio);
+    osc.stop(inicio + duracion + 0.02);
+  };
+
+  switch (tipo) {
+    case 'lanzar': tono('sine', 300, 560, 0.12, volumen * 0.5); break;
+    case 'rebote': tono('sine', 150, 60, 0.16, volumen); break;
+    case 'aro': tono('triangle', 760, 520, 0.22, volumen * 0.7); break;
+    case 'tablero': tono('square', 230, 150, 0.09, volumen * 0.45); break;
+    case 'red':
+      tono('sine', 523, 523, 0.14, volumen * 0.8);
+      tono('sine', 784, 784, 0.22, volumen * 0.8, 0.1);
+      break;
+  }
+}
+
+const juegoBaloncesto = new JuegoBaloncesto(canvasBaloncesto, {
+  onCambioTarea(id) {
+    tareaEnJuegoId = id;
+    marcarTarjetaEnJuego();
+    btnDevolverBalon.classList.toggle('d-none', id === null);
+  },
+
+  onEncestar(taskId) {
     taskManager.completarTarea(taskId);
     renderizarTareas();
 
     Swal.fire({
+      toast: true,
+      position: 'top-end',
       icon: 'success',
-      title: '¡Canasta! 🏀',
-      text: 'Tarea encestada y marcada como completada.',
-      timer: 1300,
+      title: '¡Canasta! Tarea completada',
+      timer: 1800,
+      timerProgressBar: true,
       showConfirmButton: false
     });
+  },
+
+  onSonido: reproducirSonidoJuego
+});
+juegoBaloncesto.iniciar();
+
+btnDevolverBalon.addEventListener('click', () => juegoBaloncesto.cancelar());
+
+const UMBRAL_ARRASTRE_PX = 6;
+let arrastre = null;
+
+function puntoSobreCancha(x, y) {
+  const r = zonaCanasta.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+function crearFantasma(nombre, ancho) {
+  const el = document.createElement('div');
+  el.className = 'fantasma-tarea';
+  el.innerHTML = '<span class="fantasma-texto"></span>';
+  el.firstChild.textContent = `🏀 ${nombre}`;
+  el.style.width = `${Math.max(120, ancho)}px`;
+  el.style.height = '40px';
+  el.style.setProperty('--sprite-balon', `url(${juegoBaloncesto.sprite.toDataURL()})`);
+  document.body.appendChild(el);
+  return el;
+}
+
+function posicionarFantasma(x, y) {
+  arrastre.fantasma.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+}
+
+function alternarFantasmaBalon(esBalon) {
+  const f = arrastre.fantasma;
+  f.classList.toggle('es-balon', esBalon);
+  if (esBalon) {
+    const d = Math.round(juegoBaloncesto.diametroBalonCss());
+    f.style.width = `${d}px`;
+    f.style.height = `${d}px`;
+  } else {
+    f.style.width = `${Math.max(120, Math.min(arrastre.tarjeta.offsetWidth, 230))}px`;
+    f.style.height = '40px';
   }
+}
+
+function limpiarArrastre() {
+  if (!arrastre) return;
+  window.removeEventListener('pointermove', moverArrastre);
+  window.removeEventListener('pointerup', soltarArrastre);
+  window.removeEventListener('pointercancel', cancelarArrastre);
+  window.removeEventListener('keydown', teclaDuranteArrastre);
+
+  if (arrastre.fantasma) arrastre.fantasma.remove();
+  arrastre.tarjeta.classList.remove('tarjeta-arrastrando');
+  document.body.classList.remove('arrastrando-tarea');
+  zonaCanasta.classList.remove('sobre-aro');
+  arrastre = null;
+}
+
+function moverArrastre(e) {
+  if (!arrastre || e.pointerId !== arrastre.pointerId) return;
+
+  if (!arrastre.activo) {
+    const distancia = Math.hypot(e.clientX - arrastre.x0, e.clientY - arrastre.y0);
+    if (distancia < UMBRAL_ARRASTRE_PX) return;
+
+    if (!juegoBaloncesto.puedeRecibirTarea()) {
+      limpiarArrastre();
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'info',
+        title: 'Espera a que termine el tiro 🏀',
+        timer: 1400,
+        showConfirmButton: false
+      });
+      return;
+    }
+
+    arrastre.activo = true;
+    document.body.classList.add('arrastrando-tarea');
+    arrastre.tarjeta.classList.add('tarjeta-arrastrando');
+    if (window.getSelection) window.getSelection().removeAllRanges();
+    arrastre.fantasma = crearFantasma(arrastre.nombre, Math.min(arrastre.tarjeta.offsetWidth, 230));
+  }
+
+  posicionarFantasma(e.clientX, e.clientY);
+
+  const sobre = puntoSobreCancha(e.clientX, e.clientY);
+  if (sobre !== arrastre.sobreCancha) {
+    arrastre.sobreCancha = sobre;
+    zonaCanasta.classList.toggle('sobre-aro', sobre);
+    alternarFantasmaBalon(sobre);
+  }
+}
+
+function soltarArrastre(e) {
+  if (!arrastre || e.pointerId !== arrastre.pointerId) return;
+
+  const { activo, id, nombre } = arrastre;
+  const sobreCancha = activo && puntoSobreCancha(e.clientX, e.clientY);
+  limpiarArrastre();
+
+  if (sobreCancha) {
+    juegoBaloncesto.recibirTarea({ id, nombre }, e.clientX, e.clientY);
+  }
+}
+
+function cancelarArrastre() {
+  limpiarArrastre();
+}
+
+function teclaDuranteArrastre(e) {
+  if (e.key === 'Escape') limpiarArrastre();
+}
+
+contenedorListaTareas.addEventListener('pointerdown', (e) => {
+  if (arrastre) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (e.target.closest('button, a, input, select, textarea')) return;
+
+  const tarjeta = e.target.closest('.tarjeta-arrastrable');
+  if (!tarjeta) return;
+
+  if (e.pointerType === 'touch' && !e.target.closest('.asa-arrastre')) return;
+
+  const tarea = taskManager.tasks.find(t => String(t.id) === String(tarjeta.dataset.taskId));
+  if (!tarea) return;
+
+  arrastre = {
+    pointerId: e.pointerId,
+    id: tarea.id,
+    nombre: tarea.nombre || tarea.name,
+    tarjeta,
+    x0: e.clientX,
+    y0: e.clientY,
+    activo: false,
+    sobreCancha: false,
+    fantasma: null
+  };
+
+  window.addEventListener('pointermove', moverArrastre);
+  window.addEventListener('pointerup', soltarArrastre);
+  window.addEventListener('pointercancel', cancelarArrastre);
+  window.addEventListener('keydown', teclaDuranteArrastre);
 });
 
 function manejarAccionesLista(event) {
@@ -418,7 +671,25 @@ function manejarAccionesLista(event) {
   const taskId = elementoTarjeta ? Number(elementoTarjeta.dataset.taskId) : null;
   if (taskId === null) return;
 
+  if (event.target.classList.contains('boton-lanzar')) {
+    const tarea = taskManager.tasks.find(t => Number(t.id) === Number(taskId));
+    if (!tarea) return;
+    if (!juegoBaloncesto.puedeRecibirTarea()) {
+      Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'Espera a que termine el tiro 🏀', timer: 1400, showConfirmButton: false });
+      return;
+    }
+    juegoBaloncesto.recibirTareaEnSoporte({ id: tarea.id, nombre: tarea.nombre || tarea.name });
+    zonaCanasta.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  if (event.target.classList.contains('boton-editar')) {
+    const tarea = taskManager.tasks.find(t => Number(t.id) === Number(taskId));
+    if (tarea) empezarEdicion(tarea);
+    return;
+  }
+
   if (event.target.classList.contains('boton-estado')) {
+    if (String(taskId) === String(tareaEnJuegoId)) juegoBaloncesto.cancelar();
     taskManager.alternarEstadoTarea(taskId);
     renderizarTareas();
   }
@@ -433,12 +704,25 @@ function manejarAccionesLista(event) {
       cancelButtonColor: '#68B0AB',
       confirmButtonText: 'Sí, eliminar',
       cancelButtonText: 'Cancelar'
-    }).then((resultado) => {
+    }).then(async (resultado) => {
       if (resultado.isConfirmed) {
-        taskManager.deleteTask(taskId);
-        taskManager.save();
-        estadisticas.tareasEliminadas = (estadisticas.tareasEliminadas || 0) + 1;
-        guardarEstadisticas();
+        if (String(taskId) === String(tareaEnJuegoId)) juegoBaloncesto.cancelar();
+        if (tareaEditandoId !== null && String(taskId) === String(tareaEditandoId)) salirDeEdicion();
+
+        if (Sesion.estaAutenticado()) {
+          try {
+            await Api.eliminarTarea(taskId);
+          } catch (e) {
+            return avisarError(e, 'No se pudo eliminar la tarea');
+          }
+          taskManager.deleteTask(taskId);
+          refrescarEstadisticasRemotas();
+        } else {
+          taskManager.deleteTask(taskId);
+          taskManager.save();
+          estadisticas.tareasEliminadas = (estadisticas.tareasEliminadas || 0) + 1;
+          guardarEstadisticas();
+        }
         renderizarTareas();
 
         Swal.fire({
@@ -458,7 +742,33 @@ document.getElementById('contenedor-tareas-completadas').addEventListener('click
 
 const newTaskForm = document.querySelector('#formulario-tarea');
 
-newTaskForm.addEventListener('submit', function(event) {
+let tareaEditandoId = null;
+
+function salirDeEdicion() {
+  tareaEditandoId = null;
+  newTaskForm.reset();
+  document.getElementById('titulo-formulario-tarea').textContent = 'Registrar Nueva Tarea';
+  document.getElementById('btn-guardar-tarea').textContent = 'Agregar Tarea';
+  document.getElementById('btn-cancelar-edicion').classList.add('d-none');
+}
+
+function empezarEdicion(tarea) {
+  tareaEditandoId = tarea.id;
+  document.querySelector('#campo-nombre').value = tarea.nombre || tarea.name || '';
+  document.querySelector('#campo-descripcion').value = tarea.descripcion || tarea.description || '';
+  document.querySelector('#selector-categoria').value = tarea.categoria || 'Desarrollo';
+  document.querySelector('#selector-prioridad').value = tarea.prioridad || 'Media';
+  document.querySelector('#campo-fecha').value = tarea.fecha || tarea.dueDate || '';
+  document.getElementById('titulo-formulario-tarea').textContent = `Editar tarea #${tarea.id}`;
+  document.getElementById('btn-guardar-tarea').textContent = 'Guardar cambios';
+  document.getElementById('btn-cancelar-edicion').classList.remove('d-none');
+  newTaskForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.querySelector('#campo-nombre').focus();
+}
+
+document.getElementById('btn-cancelar-edicion').addEventListener('click', salirDeEdicion);
+
+newTaskForm.addEventListener('submit', async function(event) {
   event.preventDefault();
 
   const name = document.querySelector('#campo-nombre').value;
@@ -480,8 +790,43 @@ newTaskForm.addEventListener('submit', function(event) {
     return;
   }
 
-  taskManager.addTask(name, description, dueDate, status, category, priority);
-  taskManager.save();
+  if (tareaEditandoId !== null) {
+    const idEditado = tareaEditandoId;
+    const cambios = {
+      nombre: name.trim(), descripcion: description.trim(), fecha: dueDate, categoria: category, prioridad: priority
+    };
+    if (Sesion.estaAutenticado()) {
+      try {
+        const actualizada = await Api.actualizarTarea(idEditado, cambios);
+        const pos = taskManager.tasks.findIndex(t => Number(t.id) === Number(idEditado));
+        if (pos >= 0) taskManager.tasks[pos] = actualizada;
+      } catch (e) {
+        return avisarError(e, 'No se pudo actualizar la tarea');
+      }
+    } else if (!taskManager.actualizarTarea(idEditado, cambios)) {
+      salirDeEdicion();
+      return;
+    }
+    salirDeEdicion();
+    renderizarTareas();
+    Swal.fire({ icon: 'success', title: '¡Tarea actualizada!', timer: 1400, showConfirmButton: false });
+    return;
+  }
+
+  if (Sesion.estaAutenticado()) {
+    try {
+      const creada = await Api.crearTarea({
+        nombre: name.trim(), descripcion: description.trim(), fecha: dueDate, categoria: category, prioridad: priority
+      });
+      taskManager.tasks.push(creada);
+      taskManager.currentId = Math.max(taskManager.currentId, Number(creada.id) || 0);
+    } catch (e) {
+      return avisarError(e, 'No se pudo guardar la tarea');
+    }
+  } else {
+    taskManager.addTask(name, description, dueDate, status, category, priority);
+    taskManager.save();
+  }
   renderizarTareas();
   newTaskForm.reset();
 
@@ -530,7 +875,6 @@ function actualizarPantallaPomodoro() {
   pantallaPomodoro.textContent = `${String(minutos).padStart(2, '0')}:${String(segundos).padStart(2, '0')}`;
   estadoPomodoro.textContent = obtenerTextoEstado();
   btnPomodoroAlternar.textContent = estaCorriendo ? 'Pausar' : 'Iniciar';
-
 
   btnPomodoroSaltar.classList.toggle('d-none', !estaCorriendo);
   actualizarModoOscuroEnEjecucion();
@@ -620,9 +964,7 @@ function iniciarPomodoro() {
       segundosRestantes--;
 
       if (modoActual === 'pomodoro') {
-        estadisticas.segundosEnfoque++;
-        guardarEstadisticas();
-        actualizarVistaEstadisticas();
+        registrarSegundoDeEnfoque();
 
         const minRec = Number(configuracion.recordatorioMin) || 0;
         if (minRec > 0 && !recordatorioDisparado && segundosRestantes === minRec * 60) {
@@ -686,15 +1028,20 @@ function sincronizarFormularioConfiguracion() {
   document.getElementById('cfg-recordatorio-min').value = configuracion.recordatorioMin;
   document.getElementById('cfg-modo-oscuro-corriendo').checked = configuracion.modoOscuroCorriendo;
   document.getElementById('cfg-inicio-semana').value = configuracion.inicioSemana;
+  document.getElementById('cfg-meta-enfoque-min').value = configuracion.metaEnfoqueMin;
+  document.getElementById('cfg-meta-tareas').value = configuracion.metaTareasDia;
+  document.getElementById('cfg-resumen-diario').checked = configuracion.resumenDiario;
+  document.getElementById('cfg-hora-resumen').value = configuracion.horaResumen;
 }
 
 document.getElementById('cfg-volumen-alarma').addEventListener('input', (e) => {
   document.getElementById('lbl-volumen-alarma').textContent = e.target.value;
 });
 
-document.querySelectorAll('.color-swatch').forEach(btn => {
+document.querySelectorAll('.color-swatch-8').forEach(btn => {
   btn.addEventListener('click', () => {
-    configuracion.temaColor = btn.dataset.tema;
+    configuracion.colorAcento = btn.dataset.color;
+    configuracion.colorSuave = btn.dataset.suave;
     aplicarTemaVisual();
   });
 });
@@ -714,9 +1061,15 @@ document.getElementById('btn-guardar-configuracion').addEventListener('click', (
   configuracion.recordatorioMin = Math.max(0, Math.min(30, Number(document.getElementById('cfg-recordatorio-min').value) || 0));
   configuracion.modoOscuroCorriendo = document.getElementById('cfg-modo-oscuro-corriendo').checked;
   configuracion.inicioSemana = document.getElementById('cfg-inicio-semana').value;
+  configuracion.metaEnfoqueMin = Math.max(0, Math.min(720, Number(document.getElementById('cfg-meta-enfoque-min').value) || 0));
+  configuracion.metaTareasDia = Math.max(0, Math.min(50, Number(document.getElementById('cfg-meta-tareas').value) || 0));
+  configuracion.resumenDiario = document.getElementById('cfg-resumen-diario').checked;
+  configuracion.horaResumen = document.getElementById('cfg-hora-resumen').value || '18:00';
 
   guardarConfiguracion();
   aplicarTemaVisual();
+  guardarPreferenciasDeCuenta();
+  comprobarResumenDiario();
 
   if (!estaCorriendo) {
     segundosRestantes = obtenerMinutosPorModo(modoActual) * 60;
@@ -725,7 +1078,6 @@ document.getElementById('btn-guardar-configuracion').addEventListener('click', (
 
   renderizarTareas();
 });
-
 
 const CLAVE_PISTAS_LOFI_USUARIO = 'pistas_lofi_usuario';
 
@@ -835,11 +1187,9 @@ function pausarPistaActual() {
   actualizarEstadoVisualLofi();
 }
 
-
 document.getElementById('input-subir-musica').addEventListener('change', function(event) {
   const archivo = event.target.files[0];
   if (!archivo) return;
-
 
   const maxBytes = 3.5 * 1024 * 1024;
   if (archivo.size > maxBytes) {
@@ -861,7 +1211,7 @@ document.getElementById('input-subir-musica').addEventListener('change', functio
       titulo: tituloLimpio,
       nombreArchivo: archivo.name,
       tipoMime: archivo.type,
-      url: e.target.result, 
+      url: e.target.result,
       origen: 'usuario'
     };
 
@@ -960,7 +1310,6 @@ barraProgresoLofi.addEventListener('input', () => {
   }
 });
 
-// Bucle automático: pasa a la siguiente y al llegar al final vuelve al inicio
 reproductorAudio.addEventListener('ended', () => {
   estadisticas.pistasLofiCompletadas = (estadisticas.pistasLofiCompletadas || 0) + 1;
   guardarEstadisticas();
@@ -968,13 +1317,340 @@ reproductorAudio.addEventListener('ended', () => {
   reproducirPistaActual();
 });
 
+async function refrescarEstadisticasRemotas() {
+  if (!Sesion.estaAutenticado()) return;
+  try {
+    estadisticasRemotas = await Api.obtenerEstadisticas();
+    estadisticasRemotas.segundosEnfoqueTotal += enfoquePendiente;
+    estadisticasRemotas.segundosEnfoqueHoy += enfoquePendiente;
+    estadisticasRemotas.segundosEnfoqueSemana += enfoquePendiente;
+    actualizarVistaEstadisticas();
+  } catch (e) {
+  }
+}
+
+function registrarSegundoDeEnfoque() {
+  if (Sesion.estaAutenticado() && estadisticasRemotas) {
+    estadisticasRemotas.segundosEnfoqueTotal++;
+    estadisticasRemotas.segundosEnfoqueHoy++;
+    estadisticasRemotas.segundosEnfoqueSemana++;
+    enfoquePendiente++;
+    if (enfoquePendiente >= 60) vaciarEnfoquePendiente();
+  } else {
+    estadisticas.segundosEnfoque++;
+    const hoy = obtenerFechaHoyISO();
+    estadisticas.enfoquePorDia[hoy] = (estadisticas.enfoquePorDia[hoy] || 0) + 1;
+    guardarEstadisticas();
+  }
+  actualizarVistaEstadisticas();
+}
+
+async function vaciarEnfoquePendiente({ keepalive = false } = {}) {
+  if (enviandoEnfoque || enfoquePendiente <= 0 || !Sesion.estaAutenticado()) return;
+
+  const aEnviar = Math.min(enfoquePendiente, 3600);
+  enviandoEnfoque = true;
+  enfoquePendiente -= aEnviar;
+  try {
+    const respuesta = await Api.sumarEnfoque(aEnviar, { keepalive });
+    if (Sesion.estaAutenticado()) {
+      respuesta.segundosEnfoqueTotal += enfoquePendiente;
+      respuesta.segundosEnfoqueHoy += enfoquePendiente;
+      respuesta.segundosEnfoqueSemana += enfoquePendiente;
+      estadisticasRemotas = respuesta;
+    }
+  } catch (e) {
+    enfoquePendiente += aEnviar;
+  } finally {
+    enviandoEnfoque = false;
+  }
+}
+
+setInterval(() => vaciarEnfoquePendiente(), 30000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') vaciarEnfoquePendiente({ keepalive: true });
+});
+window.addEventListener('pagehide', () => vaciarEnfoquePendiente({ keepalive: true }));
+
+Sesion.antesDeCerrar = () => vaciarEnfoquePendiente();
+
+async function recargarTareasDelServidor() {
+  try {
+    taskManager.reemplazarTareas(await Api.listarTareas());
+    renderizarTareas();
+  } catch (e) {
+  }
+}
+
+taskManager.alCambiarEstado = async (tarea) => {
+  if (!Sesion.estaAutenticado()) return;
+  try {
+    Object.assign(tarea, await Api.cambiarEstadoTarea(tarea.id, tarea.estado));
+    refrescarEstadisticasRemotas();
+    actualizarVistaEstadisticas();
+  } catch (e) {
+    if (e.status !== 401) avisarError(e, 'No se pudo guardar el cambio en el servidor');
+    recargarTareasDelServidor();
+  }
+};
+
+async function entrarModoCuenta() {
+  taskManager.persistirLocal = false;
+  estadisticasRemotas = null;
+  enfoquePendiente = 0;
+
+  try {
+    const [tareas, estadisticasInicio] = await Promise.all([Api.listarTareas(), Api.registrarAcceso()]);
+    taskManager.reemplazarTareas(tareas);
+    estadisticasRemotas = estadisticasInicio;
+    renderizarTareas();
+    await ofrecerImportarTareasLocales();
+  } catch (e) {
+    if (e.status === 401) return;
+    renderizarTareas();
+    const r = await Swal.fire({
+      icon: 'error',
+      title: 'No se pudo sincronizar con el servidor',
+      text: e.message,
+      showCancelButton: true,
+      confirmButtonText: 'Reintentar',
+      cancelButtonText: 'Seguir sin conexión'
+    });
+    if (r.isConfirmed) return entrarModoCuenta();
+  }
+  renderizarTareas();
+}
+
+function salirModoCuenta() {
+  taskManager.persistirLocal = true;
+  estadisticasRemotas = null;
+  enfoquePendiente = 0;
+  juegoBaloncesto.cancelar();
+  taskManager.tasks = [];
+  taskManager.currentId = 0;
+  taskManager.cargarDesdeLocalStorage();
+  renderizarTareas();
+}
+
+async function ofrecerImportarTareasLocales() {
+  const usuario = Sesion.usuario;
+  if (!usuario) return;
+  const clave = `tareas_locales_importadas_${usuario.id}`;
+  if (localStorage.getItem(clave)) return;
+
+  let locales = [];
+  try {
+    locales = JSON.parse(localStorage.getItem('lista_tareas') || '[]');
+  } catch (e) {
+    locales = [];
+  }
+  if (!Array.isArray(locales) || locales.length === 0) {
+    localStorage.setItem(clave, '1');
+    return;
+  }
+
+  const decision = await Swal.fire({
+    icon: 'question',
+    title: 'Tienes tareas guardadas en este navegador',
+    text: `Encontré ${locales.length} tarea(s) creadas sin sesión. ¿Quieres importarlas a tu cuenta?`,
+    showCancelButton: true,
+    confirmButtonText: 'Sí, importar',
+    cancelButtonText: 'No, gracias'
+  });
+  localStorage.setItem(clave, '1');
+  if (!decision.isConfirmed) return;
+
+  let importadas = 0;
+  let fallidas = 0;
+  for (const t of locales) {
+    try {
+      let creada = await Api.crearTarea({
+        nombre: String(t.nombre || t.name || '').trim(),
+        descripcion: String(t.descripcion || t.description || '').trim(),
+        fecha: t.fecha || t.dueDate,
+        categoria: t.categoria || 'Desarrollo',
+        prioridad: t.prioridad || 'Media'
+      });
+      if (t.estado === 'Completada') creada = await Api.cambiarEstadoTarea(creada.id, 'Completada');
+      taskManager.tasks.push(creada);
+      importadas++;
+    } catch (e) {
+      fallidas++;
+    }
+  }
+  taskManager.reemplazarTareas(taskManager.tasks);
+  refrescarEstadisticasRemotas();
+  renderizarTareas();
+  Swal.fire({
+    icon: fallidas ? 'warning' : 'success',
+    title: `${importadas} tarea(s) importada(s)`,
+    text: fallidas ? `${fallidas} no se pudieron importar (datos inválidos).` : 'Ya están en tu cuenta.',
+    timer: 2600,
+    showConfirmButton: false
+  });
+}
+
+async function onCambioSesion(usuario) {
+  salirDeEdicion();
+  if (usuario) {
+    await entrarModoCuenta();
+  } else {
+    salirModoCuenta();
+  }
+  actualizarSeccionCuentaConfig();
+}
+Sesion.alCambiar(onCambioSesion);
+
+function actualizarSeccionCuentaConfig() {
+  const seccion = document.getElementById('seccion-cuenta-config');
+  const usuario = Sesion.usuario;
+  seccion.classList.toggle('d-none', !Sesion.estaAutenticado());
+  if (!usuario) return;
+  document.getElementById('cfg-cuenta-email').textContent = usuario.email;
+  document.getElementById('cfg-alertas-correo').checked = !!usuario.alertasCorreo;
+  document.getElementById('cfg-mostrar-ranking').checked = !!usuario.mostrarEnRanking;
+}
+
+document.getElementById('modal-configuracion').addEventListener('show.bs.modal', actualizarSeccionCuentaConfig);
+
+async function guardarPreferenciasDeCuenta() {
+  if (!Sesion.estaAutenticado()) return;
+  const alertasCorreo = document.getElementById('cfg-alertas-correo').checked;
+  const mostrarEnRanking = document.getElementById('cfg-mostrar-ranking').checked;
+  try {
+    Sesion.actualizarUsuarioLocal(await Api.actualizarPerfil({ alertasCorreo, mostrarEnRanking }));
+    refrescarEstadisticasRemotas();
+  } catch (e) {
+    if (e.status !== 401) avisarError(e, 'No se pudieron guardar tus preferencias de cuenta');
+  }
+}
+
+document.getElementById('btn-probar-alertas').addEventListener('click', async (evento) => {
+  const boton = evento.currentTarget;
+  boton.disabled = true;
+  try {
+    const r = await Api.probarAlertas();
+    Swal.fire({ icon: 'success', title: 'Correo enviado', text: `Revisa la bandeja de ${r.destino}.`, timer: 2500, showConfirmButton: false });
+  } catch (e) {
+    avisarError(e, 'No se pudo enviar el correo de prueba');
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+function fechaLocalISO(fecha) {
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
+}
+
+function tareasCompletadasHoy() {
+  const hoy = obtenerFechaHoyISO();
+  return taskManager.tasks.filter(t =>
+    t.estado === 'Completada' && t.completadaEn && fechaLocalISO(new Date(t.completadaEn)) === hoy
+  ).length;
+}
+
+function pintarBarraMeta(idBarra, idTexto, actual, meta, unidad) {
+  const barra = document.getElementById(idBarra);
+  const texto = document.getElementById(idTexto);
+  if (meta > 0) {
+    barra.style.width = `${Math.min(100, Math.round((actual / meta) * 100))}%`;
+    barra.classList.toggle('meta-cumplida', actual >= meta);
+    texto.textContent = `${actual} / ${meta}${unidad}`;
+  } else {
+    barra.style.width = '0%';
+    barra.classList.remove('meta-cumplida');
+    texto.textContent = `${actual}${unidad} · sin meta`;
+  }
+}
+
+function actualizarMetasDiarias() {
+  const datos = datosEstadisticasActivas();
+  const minutosHoy = Math.floor(datos.enfoqueHoy / 60);
+  const tareasHoy = tareasCompletadasHoy();
+  const metaMin = Number(configuracion.metaEnfoqueMin) || 0;
+  const metaTareas = Number(configuracion.metaTareasDia) || 0;
+
+  pintarBarraMeta('meta-enfoque-barra', 'meta-enfoque-texto', minutosHoy, metaMin, ' min');
+  pintarBarraMeta('meta-tareas-barra', 'meta-tareas-texto', tareasHoy, metaTareas, '');
+
+  const partes = [`${minutosHoy}${metaMin ? ' / ' + metaMin : ''} min de enfoque`, `${tareasHoy}${metaTareas ? ' / ' + metaTareas : ''} tarea(s)`];
+  document.getElementById('meta-diaria-linea').textContent = `🎯 Hoy: ${partes.join(' · ')}`;
+
+  avisarMetasCumplidas(minutosHoy >= metaMin && metaMin > 0, tareasHoy >= metaTareas && metaTareas > 0);
+}
+
+function avisarMetasCumplidas(enfoqueCumplido, tareasCumplidas) {
+  const hoy = obtenerFechaHoyISO();
+  const revisar = (cumplida, clave, mensaje) => {
+    if (!cumplida || localStorage.getItem(clave) === hoy) return;
+    localStorage.setItem(clave, hoy);
+    if (metasInicializadas) {
+      Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: mensaje, timer: 3500, showConfirmButton: false });
+    }
+  };
+  revisar(enfoqueCumplido, 'meta_enfoque_cumplida', '🎯 ¡Meta de enfoque de hoy cumplida!');
+  revisar(tareasCumplidas, 'meta_tareas_cumplida', '🏀 ¡Meta de tareas de hoy cumplida!');
+  metasInicializadas = true;
+}
+
+function mostrarResumenDiario() {
+  const datos = datosEstadisticasActivas();
+  const hoy = obtenerFechaHoyISO();
+  const pendientes = taskManager.tasks.filter(t => t.estado !== 'Completada');
+  const vencenHoy = pendientes.filter(t => (t.fecha || t.dueDate) === hoy);
+  const vencidas = pendientes.filter(t => (t.fecha || t.dueDate) < hoy);
+  const minutosHoy = Math.floor(datos.enfoqueHoy / 60);
+  const metaMin = Number(configuracion.metaEnfoqueMin) || 0;
+  const metaTareas = Number(configuracion.metaTareasDia) || 0;
+
+  const lista = (titulo, tareas) => tareas.length
+    ? `<p class="mb-1 mt-3 fw-semibold">${titulo}</p><ul class="text-start small mb-0">${tareas.slice(0, 5).map(t => `<li>${escaparHtml(t.nombre || t.name)}</li>`).join('')}</ul>`
+    : '';
+
+  Swal.fire({
+    title: '📅 Resumen de hoy',
+    html: `
+      <p class="mb-1">⏱ Enfoque: <strong>${minutosHoy}${metaMin ? ' / ' + metaMin : ''} min</strong></p>
+      <p class="mb-1">🏀 Tareas completadas: <strong>${tareasCompletadasHoy()}${metaTareas ? ' / ' + metaTareas : ''}</strong></p>
+      <p class="mb-0">📋 Pendientes: <strong>${pendientes.length}</strong></p>
+      ${lista('⚠ Vencidas', vencidas)}
+      ${lista('⏰ Vencen hoy', vencenHoy)}`,
+    confirmButtonText: 'Entendido',
+    confirmButtonColor: configuracion.colorAcento
+  });
+}
+
+function comprobarResumenDiario() {
+  if (!configuracion.resumenDiario) return;
+  const ahora = new Date();
+  const [hora, minuto] = String(configuracion.horaResumen || '18:00').split(':').map(Number);
+  if (ahora.getHours() * 60 + ahora.getMinutes() < hora * 60 + (minuto || 0)) return;
+
+  const hoy = obtenerFechaHoyISO();
+  if (localStorage.getItem('resumen_diario_fecha') === hoy) return;
+  localStorage.setItem('resumen_diario_fecha', hoy);
+  mostrarResumenDiario();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   sincronizarFormularioConfiguracion();
   aplicarTemaVisual();
-  taskManager.cargarDesdeLocalStorage();
+  if (Sesion.estaAutenticado()) {
+    taskManager.persistirLocal = false;
+  } else {
+    taskManager.cargarDesdeLocalStorage();
+  }
   renderizarTareas();
   actualizarPantallaPomodoro();
   cargarPista(indiceCancionActual);
   actualizarEstadoVisualLofi();
   actualizarVistaEstadisticas();
+
+  if (Sesion.estaAutenticado()) {
+    actualizarSeccionCuentaConfig();
+    entrarModoCuenta();
+  }
+
+  comprobarResumenDiario();
+  setInterval(comprobarResumenDiario, 60000);
 });

@@ -5,14 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Planificador de Tareas</title>
 
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
 
-
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-
 
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
 
@@ -20,11 +17,11 @@
 </head>
 <body>
 
-
   <header class="py-3 shadow-sm tarjeta-fondo-personalizado">
     <div class="container d-flex justify-content-between align-items-center">
       <h1 class="h3 m-0">Planificador de Tareas</h1>
       <div class="d-flex align-items-center gap-2">
+        <div id="zona-sesion"></div>
         <button type="button" class="btn btn-outline-dark btn-sm" data-bs-toggle="modal" data-bs-target="#modal-configuracion" title="Configuración general">
           ⚙ Opciones
         </button>
@@ -33,49 +30,52 @@
     </div>
   </header>
 
-
   <main class="container my-4">
 
+    <section id="seccion-frase" class="frase-del-dia mb-3" aria-live="polite">
+      <span class="frase-icono" aria-hidden="true">💬</span>
+      <div class="frase-contenido">
+        <span id="frase-texto" class="frase-texto">Cargando la frase del día…</span>
+        <span id="frase-autor" class="frase-autor"></span>
+      </div>
+      <button type="button" id="btn-frase-nueva" class="btn btn-sm btn-link text-muted frase-refrescar" title="Mostrar otra frase" aria-label="Mostrar otra frase">↻</button>
+    </section>
 
     <section class="mb-4">
       <div id="caja-pomodoro" class="p-4 rounded shadow-sm text-center tarjeta-fondo-personalizado pomodoro-caja">
-
         <div class="d-flex justify-content-center gap-2 mb-3 flex-wrap" role="tablist" aria-label="Modos Pomodoro">
           <button type="button" id="modo-pomodoro" class="btn btn-sm modo-pomodoro-btn activo">Pomodoro</button>
           <button type="button" id="modo-descanso-corto" class="btn btn-sm modo-pomodoro-btn">Descanso Corto</button>
           <button type="button" id="modo-descanso-largo" class="btn btn-sm modo-pomodoro-btn">Descanso Largo</button>
         </div>
 
-
         <div id="pantalla-pomodoro" class="display-4 fw-bold my-2">25:00</div>
         <p id="estado-pomodoro" class="text-muted small mb-3">Tiempo de concentración · Ciclo 1</p>
 
-
         <div class="d-flex justify-content-center align-items-center gap-2">
-          <button type="button" id="btn-pomodoro-alternar" class="btn btn-boton-personalizado px-4 fw-semibold">
-            Iniciar
+          <button type="button" id="btn-pomodoro-saltar" class="btn btn-outline-dark btn-icono-control d-none" title="Saltar al descanso / siguiente bloque" aria-label="Saltar al descanso">
+            ⏭
           </button>
 
-          <button type="button" id="btn-pomodoro-saltar" class="btn btn-outline-dark btn-icono-control d-none" title="Saltar al siguiente bloque / break" aria-label="Saltar al siguiente bloque">
-            ⏭
+          <button type="button" id="btn-pomodoro-alternar" class="btn btn-boton-personalizado px-4 fw-semibold">
+            Iniciar
           </button>
 
           <button type="button" id="btn-pomodoro-reiniciar" class="btn btn-outline-secondary btn-icono-control" title="Reiniciar temporizador" aria-label="Reiniciar temporizador">
             ↻
           </button>
         </div>
+        <div id="meta-diaria-linea" class="small text-muted mt-3"></div>
       </div>
     </section>
 
     <div class="row g-4">
 
-
-      <section class="col-lg-8">
-
+      <section class="col-lg-7">
 
         <div class="card mb-4 shadow-sm">
           <div class="card-body">
-            <h5 class="card-title mb-3">Registrar Nueva Tarea</h5>
+            <h5 class="card-title mb-3" id="titulo-formulario-tarea">Registrar Nueva Tarea</h5>
             <form id="formulario-tarea">
               <div class="mb-3">
                 <label for="campo-nombre" class="form-label">Nombre de la tarea</label>
@@ -107,47 +107,51 @@
                 </div>
                 <div class="col-md-4 mb-3">
                   <label for="campo-fecha" class="form-label">Fecha Límite</label>
-                  <input type="date" class="form-control" id="campo-fecha">
+                  <input type="date" class="form-control" id="campo-fecha" min="2020-01-01" max="2099-12-31">
                 </div>
               </div>
-              <button type="submit" class="btn btn-boton-personalizado w-100">Agregar Tarea</button>
+              <div class="d-flex gap-2">
+                <button type="submit" id="btn-guardar-tarea" class="btn btn-boton-personalizado flex-grow-1">Agregar Tarea</button>
+                <button type="button" id="btn-cancelar-edicion" class="btn btn-outline-secondary d-none">Cancelar</button>
+              </div>
             </form>
           </div>
         </div>
-
 
         <div class="card mb-4 shadow-sm">
           <div class="card-body">
             <h4 class="card-title mb-3">Lista de Tareas Pendientes</h4>
             <div id="contenedor-lista-tareas">
-
             </div>
           </div>
         </div>
 
-
         <div class="card shadow-sm border-0 estadisticas-card">
           <div class="card-body p-0">
             <div class="row g-0 border-bottom text-center pestanas-estadisticas">
-              <div class="col-4">
+              <div class="col-3">
                 <button type="button" id="tab-stats-summary" class="w-100 py-3 border-0 bg-transparent fw-semibold pestana-stat activa">
                   📈 Resumen
                 </button>
               </div>
-              <div class="col-4">
+              <div class="col-3">
                 <button type="button" id="tab-stats-lofi" class="w-100 py-3 border-0 bg-transparent fw-semibold pestana-stat">
                   🎵 Lofi
                 </button>
               </div>
-              <div class="col-4">
+              <div class="col-3">
                 <button type="button" id="tab-stats-tareas" class="w-100 py-3 border-0 bg-transparent fw-semibold pestana-stat">
                   ✅ Tareas
+                </button>
+              </div>
+              <div class="col-3">
+                <button type="button" id="tab-stats-ranking" class="w-100 py-3 border-0 bg-transparent fw-semibold pestana-stat">
+                  👑 Ranking
                 </button>
               </div>
             </div>
 
             <div class="p-4">
-
               <div id="vista-stats-summary">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                   <h6 class="fw-bold m-0">Resumen de Actividad</h6>
@@ -181,8 +185,25 @@
                   <span>TOTAL TIEMPO ENFOQUE</span>
                   <strong id="stat-tiempo-hhmm" class="fs-6 text-dark">00:00</strong>
                 </div>
-              </div>
 
+                <div id="bloque-meta-diaria" class="mt-3 pt-3 border-top">
+                  <div class="d-flex justify-content-between small text-muted">
+                    <span>🎯 META DE HOY · ENFOQUE</span>
+                    <strong id="meta-enfoque-texto" class="text-dark">0 / 120 min</strong>
+                  </div>
+                  <div class="progress mt-1" style="height: 8px;" role="progressbar" aria-label="Progreso de la meta de enfoque de hoy">
+                    <div id="meta-enfoque-barra" class="progress-bar barra-meta" style="width: 0%"></div>
+                  </div>
+                  <div class="d-flex justify-content-between small text-muted mt-3">
+                    <span>🏀 TAREAS COMPLETADAS HOY</span>
+                    <strong id="meta-tareas-texto" class="text-dark">0 / 3</strong>
+                  </div>
+                  <div class="progress mt-1" style="height: 8px;" role="progressbar" aria-label="Progreso de la meta de tareas de hoy">
+                    <div id="meta-tareas-barra" class="progress-bar barra-meta" style="width: 0%"></div>
+                  </div>
+                  <div id="origen-estadisticas" class="small text-muted mt-3"></div>
+                </div>
+              </div>
 
               <div id="vista-stats-lofi" class="d-none">
                 <h6 class="fw-bold mb-3">Estadísticas del Reproductor Lofi</h6>
@@ -212,7 +233,6 @@
                 <p id="stat-lofi-ultima" class="small text-muted mb-0">Última pista: Ninguna aún</p>
               </div>
 
-
               <div id="vista-stats-tareas" class="d-none">
                 <h6 class="fw-bold mb-3">Estadísticas de Tareas</h6>
                 <div class="row g-3">
@@ -239,15 +259,44 @@
                   </div>
                 </div>
               </div>
+
+              <div id="vista-stats-ranking" class="d-none">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h6 class="ranking-titulo fw-bold m-0">Tiempo de enfoque esta semana</h6>
+                  <button type="button" id="btn-ranking-refrescar" class="btn btn-sm btn-link text-muted p-0" title="Actualizar ranking" aria-label="Actualizar ranking">↻</button>
+                </div>
+                <div id="ranking-rango-fechas" class="small text-muted mb-3"></div>
+                <div id="ranking-contenido"></div>
+              </div>
             </div>
           </div>
         </div>
 
       </section>
 
+      <aside class="col-lg-5">
 
-      <aside class="col-lg-4">
+        <div class="card mb-4 shadow-sm border-0 canasta-card">
+          <div class="card-body p-3 p-md-4">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+              <div>
+                <h5 class="card-title fw-bold mb-1">Completar tareas</h5>
+                <p class="text-muted small mb-0">Arrastra una tarea a la cancha, jala el balón hacia atrás y suelta para lanzar.</p>
+              </div>
+              <span class="badge rounded-pill px-3 py-2 contador-canasta flex-shrink-0">
+                Completadas <strong id="contador-encestadas">0</strong>
+              </span>
+            </div>
 
+            <div id="zona-canasta" class="zona-canasta-figma my-3">
+              <canvas id="canvas-baloncesto" class="canvas-baloncesto" role="img"
+                      aria-label="Cancha de baloncesto. Arrastra una tarea hasta aquí para convertirla en balón y lanzarla al aro."></canvas>
+              <button type="button" id="btn-devolver-balon" class="btn btn-sm btn-light border btn-devolver-balon d-none">↩ Devolver tarea</button>
+            </div>
+
+            <div id="contenedor-tareas-completadas" class="d-flex flex-column gap-2 mt-3"></div>
+          </div>
+        </div>
 
         <div class="card mb-4 shadow-sm">
           <div class="card-body">
@@ -259,7 +308,6 @@
                 </div>
               </div>
 
-
               <label for="input-subir-musica" class="btn btn-outline-secondary btn-sm mb-0" title="Subir archivo de audio local">
                 + Subir pista
               </label>
@@ -269,7 +317,6 @@
             <p id="nombre-pista-lofi" class="text-muted small text-center mb-2 text-truncate">Pista 1 - Lofi Rain & Study</p>
             <audio id="reproductor-audio" preload="metadata"></audio>
 
-
             <div class="mb-3">
               <input type="range" id="barra-progreso-lofi" class="form-range barra-lofi" min="0" max="100" value="0" step="0.1" aria-label="Progreso de la canción">
               <div class="d-flex justify-content-between small text-muted">
@@ -277,7 +324,6 @@
                 <span id="duracion-total-lofi">00:00</span>
               </div>
             </div>
-
 
             <div class="d-flex justify-content-center align-items-center gap-3 mb-3">
               <button type="button" id="btn-lofi-anterior" class="btn btn-outline-dark btn-icono-lofi" title="Pista anterior" aria-label="Pista anterior">
@@ -291,70 +337,13 @@
               </button>
             </div>
 
-
             <div class="border-top pt-2">
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <small class="text-muted fw-semibold">Lista de reproducción</small>
-                <small class="text-muted" id="contador-pistas-lofi">3 pistas</small>
+                <small class="text-muted" id="contador-pistas-lofi">3 pista(s)</small>
               </div>
               <ul id="lista-reproduccion-lofi" class="list-group list-group-flush small lista-lofi-scroll"></ul>
             </div>
-          </div>
-        </div>
-
-
-        <div class="card shadow-sm border-0 canasta-card">
-          <div class="card-body p-4">
-            <div class="d-flex justify-content-between align-items-start mb-1">
-              <div>
-                <h5 class="card-title fw-bold mb-1">Completar tareas</h5>
-                <p class="text-muted small mb-0">Arrastra la tarea o haz clic en completar.</p>
-              </div>
-              <span class="badge rounded-pill px-3 py-2 contador-canasta">
-                Completadas <strong id="contador-encestadas">0</strong>
-              </span>
-            </div>
-
-
-            <div id="zona-canasta" class="zona-canasta-figma my-3">
-              <div class="trayectoria-tiro" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-              </div>
-
-              <div class="aro-svg-wrapper">
-                <svg viewBox="0 0 180 130" class="canasta-svg" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="52" y="8" width="76" height="52" rx="4" fill="#ffffff" stroke="#ff6b1a" stroke-width="3.5" />
-                  <rect x="74" y="34" width="32" height="20" rx="2" fill="none" stroke="#ff6b1a" stroke-width="2.5" />
-                  <rect x="82" y="60" width="16" height="7" rx="2" fill="#ff6b1a" />
-                  <ellipse cx="90" cy="70" rx="44" ry="8" fill="none" stroke="#ff6b1a" stroke-width="5" />
-                  <g stroke="#adb5bd" stroke-width="2" fill="none">
-                    <path d="M48 73 L64 122" />
-                    <path d="M62 76 L76 122" />
-                    <path d="M76 78 L86 122" />
-                    <path d="M90 78 L94 122" />
-                    <path d="M104 78 L104 122" />
-                    <path d="M118 76 L114 122" />
-                    <path d="M132 73 L116 122" />
-
-                    <path d="M132 73 L116 122" />
-                    <path d="M118 76 L104 122" />
-                    <path d="M104 78 L94 122" />
-                    <path d="M90 78 L86 122" />
-                    <path d="M76 78 L76 122" />
-                    <path d="M62 76 L64 122" />
-                  </g>
-                </svg>
-              </div>
-
-              <div class="texto-soltar">
-                <div class="icono-subir mb-1">↑</div>
-                <div class="fw-semibold text-dark">Suelta la tarea aquí</div>
-                <div class="small text-muted">o arrastra el balón al aro</div>
-              </div>
-            </div>
-
-
-            <div id="contenedor-tareas-completadas" class="d-flex flex-column gap-2 mt-3"></div>
           </div>
         </div>
 
@@ -362,7 +351,6 @@
 
     </div>
   </main>
-
 
   <div class="modal fade" id="modal-configuracion" tabindex="-1" aria-labelledby="titulo-modal-config" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">
@@ -372,7 +360,6 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
         </div>
         <div class="modal-body">
-
 
           <div class="mb-4">
             <h6 class="text-uppercase text-muted small fw-bold mb-3">⏱ Temporizador (minutos)</h6>
@@ -408,7 +395,6 @@
 
           <hr>
 
-
           <div class="mb-4">
             <h6 class="text-uppercase text-muted small fw-bold mb-3">✅ Tareas</h6>
             <div class="form-check form-switch mb-2">
@@ -423,6 +409,28 @@
 
           <hr>
 
+          <div class="mb-4">
+            <h6 class="text-uppercase text-muted small fw-bold mb-3">🎯 Metas por día</h6>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <label for="cfg-meta-enfoque-min" class="form-label small m-0">Meta de enfoque (minutos por día)</label>
+              <input type="number" id="cfg-meta-enfoque-min" class="form-control form-control-sm w-25 text-center" min="0" max="720" value="120">
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <label for="cfg-meta-tareas" class="form-label small m-0">Meta de tareas completadas por día</label>
+              <input type="number" id="cfg-meta-tareas" class="form-control form-control-sm w-25 text-center" min="0" max="50" value="3">
+            </div>
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="cfg-resumen-diario">
+              <label class="form-check-label small" for="cfg-resumen-diario">Mostrar un resumen diario</label>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <label for="cfg-hora-resumen" class="form-label small m-0">Hora del resumen</label>
+              <input type="time" id="cfg-hora-resumen" class="form-control form-control-sm w-50" value="18:00">
+            </div>
+            <div class="form-text">Con meta en 0 no se muestra esa barra. El resumen aparece mientras la página esté abierta.</div>
+          </div>
+
+          <hr>
 
           <div class="mb-4">
             <h6 class="text-uppercase text-muted small fw-bold mb-3">🔔 Sonido y Recordatorio</h6>
@@ -461,15 +469,40 @@
 
           <hr>
 
+          <div id="seccion-cuenta-config" class="d-none">
+            <div class="mb-4">
+              <h6 class="text-uppercase text-muted small fw-bold mb-3">📧 Cuenta y alertas</h6>
+              <div class="small text-muted mb-3">Sesión iniciada como <strong id="cfg-cuenta-email" class="text-dark"></strong></div>
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="cfg-alertas-correo">
+                <label class="form-check-label small" for="cfg-alertas-correo">Recibir alertas por correo de tareas por vencer</label>
+              </div>
+              <div class="form-text mb-3">
+                Empiezan según la prioridad: <strong>Crítica</strong> 72 h antes (cada 6 h) · <strong>Alta</strong> 48 h (cada 12 h) ·
+                <strong>Media</strong> 24 h (cada 24 h) · <strong>Baja</strong> 12 h antes (un solo aviso). No se envían correos de 22:00 a 07:00.
+              </div>
+              <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" id="cfg-mostrar-ranking">
+                <label class="form-check-label small" for="cfg-mostrar-ranking">Aparecer en el ranking semanal</label>
+              </div>
+              <button type="button" id="btn-probar-alertas" class="btn btn-sm btn-outline-secondary">Enviarme un correo de prueba</button>
+            </div>
+            <hr>
+          </div>
 
           <div>
             <h6 class="text-uppercase text-muted small fw-bold mb-3">🎨 Apariencia y Reporte</h6>
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <span class="small">Tema de color</span>
-              <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm color-swatch activo" data-tema="pastel" style="background-color:#68b0ab;" title="Pastel Original"></button>
-                <button type="button" class="btn btn-sm color-swatch" data-tema="terracota" style="background-color:#ba4949;" title="Terracota Pomodoro"></button>
-                <button type="button" class="btn btn-sm color-swatch" data-tema="azul" style="background-color:#38858a;" title="Azul Enfoque"></button>
+            <div class="mb-3">
+              <span class="small d-block mb-2">Paleta de colores</span>
+              <div class="paleta-ocho-colores" id="paleta-colores">
+                <button type="button" class="color-swatch-8 activo" data-color="#68b0ab" data-suave="#eef4f4" style="background-color:#68b0ab;" title="Menta Pastel"></button>
+                <button type="button" class="color-swatch-8" data-color="#ba4949" data-suave="#f9ecec" style="background-color:#ba4949;" title="Terracota"></button>
+                <button type="button" class="color-swatch-8" data-color="#38858a" data-suave="#e9f3f4" style="background-color:#38858a;" title="Azul Océano"></button>
+                <button type="button" class="color-swatch-8" data-color="#a46028" data-suave="#f8efe7" style="background-color:#a46028;" title="Ámbar Tostado"></button>
+                <button type="button" class="color-swatch-8" data-color="#6b4c8a" data-suave="#f1ecf7" style="background-color:#6b4c8a;" title="Morado Enfoque"></button>
+                <button type="button" class="color-swatch-8" data-color="#9e477c" data-suave="#f8ecf3" style="background-color:#9e477c;" title="Magenta Suave"></button>
+                <button type="button" class="color-swatch-8" data-color="#4e7a51" data-suave="#ecf4ed" style="background-color:#4e7a51;" title="Verde Bosque"></button>
+                <button type="button" class="color-swatch-8" data-color="#4d6170" data-suave="#edf1f4" style="background-color:#4d6170;" title="Pizarra"></button>
               </div>
             </div>
 
@@ -495,18 +528,76 @@
     </div>
   </div>
 
+  <div class="modal fade" id="modal-auth" tabindex="-1" aria-labelledby="titulo-modal-auth" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title fw-bold" id="titulo-modal-auth">Bienvenido 👋</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-muted small">Inicia sesión para guardar tus tareas y estadísticas en tu cuenta, recibir alertas por correo y aparecer en el ranking semanal.</p>
+
+          <div class="nav nav-pills nav-fill mb-3" role="tablist">
+            <button type="button" id="auth-tab-login" class="nav-link active" role="tab">Iniciar sesión</button>
+            <button type="button" id="auth-tab-registro" class="nav-link" role="tab">Crear cuenta</button>
+          </div>
+
+          <div id="auth-error" class="alert alert-danger py-2 small d-none" role="alert"></div>
+
+          <form id="form-login" novalidate>
+            <div class="mb-3">
+              <label for="login-email" class="form-label small mb-1">Correo</label>
+              <input type="email" id="login-email" class="form-control" autocomplete="email" placeholder="tu@correo.com">
+            </div>
+            <div class="mb-3">
+              <label for="login-password" class="form-label small mb-1">Contraseña</label>
+              <input type="password" id="login-password" class="form-control" autocomplete="current-password">
+            </div>
+            <button type="submit" id="btn-login-enviar" class="btn btn-boton-personalizado w-100">Iniciar sesión</button>
+          </form>
+
+          <form id="form-registro" class="d-none" novalidate>
+            <div class="mb-3">
+              <label for="registro-nombre" class="form-label small mb-1">Nombre</label>
+              <input type="text" id="registro-nombre" class="form-control" autocomplete="name" maxlength="120">
+            </div>
+            <div class="mb-3">
+              <label for="registro-email" class="form-label small mb-1">Correo</label>
+              <input type="email" id="registro-email" class="form-control" autocomplete="email" placeholder="tu@correo.com">
+            </div>
+            <div class="mb-3">
+              <label for="registro-password" class="form-label small mb-1">Contraseña (mínimo 8 caracteres)</label>
+              <input type="password" id="registro-password" class="form-control" autocomplete="new-password" maxlength="72">
+            </div>
+            <div class="mb-3">
+              <label for="registro-password2" class="form-label small mb-1">Repite la contraseña</label>
+              <input type="password" id="registro-password2" class="form-control" autocomplete="new-password" maxlength="72">
+            </div>
+            <button type="submit" id="btn-registro-enviar" class="btn btn-boton-personalizado w-100">Crear cuenta</button>
+          </form>
+
+          <p class="small text-muted text-center mt-3 mb-0">También puedes usar el planificador sin cuenta: tus datos quedan solo en este navegador.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <footer class="text-center py-3 mt-4 text-muted border-top">
     <small>Planificador de Tareas - Bootcamp Full Stack Java (Generation)</small>
   </footer>
 
-
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-
 
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
+  <script src="js/config.js"></script>
   <script src="js/taskManager.js"></script>
+  <script src="js/basketball.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/quotes.js"></script>
+  <script src="js/ranking.js"></script>
   <script src="js/index.js"></script>
 </body>
 </html>
